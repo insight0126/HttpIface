@@ -15,7 +15,9 @@ Spring Boot 后端源码与测试。包根：`com.http.iface`。
 
 | Directory | Purpose |
 |-----------|---------|
-| `main/java/com/http/iface/` | 启动类 `HttpIfaceApplication` |
+| `main/java/com/http/iface/config/` | 日志热加载等运行配置 |
+| `main/java/com/http/iface/security/` | Spring Security、会话、登录配置 |
+| `main/java/com/http/iface/user/` | 用户表、引导管理员、账号业务 |
 | `main/java/com/http/iface/domain/` | 请求/响应等领域模型 |
 | `main/java/com/http/iface/http/` | `HttpClientService` + Apache 实现 |
 | `main/java/com/http/iface/storage/` | JPA 实体与仓库 |
@@ -41,17 +43,18 @@ Spring Boot 后端源码与测试。包根：`com.http.iface`。
 
 ### Common Patterns
 
-- API 路径以 `/api` 开头。
+- API 路径以 `/api` 开头；除白名单外需登录（`http-iface.auth.enabled`）。
+- 密码只存 BCrypt；勿在日志/响应中回写明文或哈希。
 - 启动类只负责启动。
 
 ## Dependencies
 
 ### Internal
 
-- 根目录 `AGENTS.md`、`doc/`。
+- 根目录 `AGENTS.md`、`doc/`（尤其 `doc/登录设计.md`）。
 
 ### External
 
-- Spring Web、Spring Data JPA、H2、HttpClient 5、JUnit 5。
+- Spring Web、Spring Security、Spring Data JPA、H2、HttpClient 5、JUnit 5。
 
 <!-- MANUAL: -->

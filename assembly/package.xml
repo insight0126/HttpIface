@@ -1,0 +1,41 @@
+<assembly
+	xmlns="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/plugins/maven-assembly-plugin/assembly/1.1.0 http://maven.apache.org/xsd/assembly-1.1.0.xsd">
+	<id>bin</id>
+	<formats>
+		<format>tar.gz</format>
+		<format>dir</format>
+	</formats>
+	<includeBaseDirectory>true</includeBaseDirectory>
+	<baseDirectory>http-iface</baseDirectory>
+	<fileSets>
+		<fileSet>
+			<directory>${project.build.directory}</directory>
+			<includes>
+				<include>${project.build.finalName}.jar</include>
+			</includes>
+			<outputDirectory>jar</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>assembly/bin</directory>
+			<outputDirectory>bin</outputDirectory>
+			<fileMode>0755</fileMode>
+			<lineEnding>unix</lineEnding>
+			<filtered>false</filtered>
+		</fileSet>
+		<fileSet>
+			<directory>assembly/conf</directory>
+			<outputDirectory>conf</outputDirectory>
+			<lineEnding>unix</lineEnding>
+		</fileSet>
+		<fileSet>
+			<directory>assembly/data</directory>
+			<outputDirectory>data</outputDirectory>
+		</fileSet>
+		<fileSet>
+			<directory>assembly/logs</directory>
+			<outputDirectory>logs</outputDirectory>
+		</fileSet>
+	</fileSets>
+</assembly>

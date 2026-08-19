@@ -1,16 +1,25 @@
 <script setup>
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   active: { type: String, required: true },
+  isAdmin: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['change'])
 
-const items = [
-  { id: 'collections', label: 'Collections', icon: '📁' },
-  { id: 'environments', label: 'Environments', icon: '🧩' },
-  { id: 'history', label: 'History', icon: '🕐' },
-  { id: 'flows', label: 'Flows', icon: '🔀' },
-]
+const items = computed(() => {
+  const base = [
+    { id: 'collections', label: 'Collections', icon: '📁' },
+    { id: 'environments', label: 'Environments', icon: '🧩' },
+    { id: 'history', label: 'History', icon: '🕐' },
+    { id: 'flows', label: 'Flows', icon: '🔀' },
+  ]
+  if (props.isAdmin) {
+    base.push({ id: 'users', label: 'Users', icon: '👤' })
+  }
+  return base
+})
 </script>
 
 <template>

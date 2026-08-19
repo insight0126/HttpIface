@@ -11,6 +11,7 @@
 | 能力 | 说明 |
 |------|------|
 | 发送请求 | GET / POST / PUT / DELETE / PATCH / HEAD / OPTIONS |
+| 登录门禁 | Session Cookie；未登录不能发请求；ADMIN 可管理用户 |
 | Headers / Params | 表格编辑，可启用/禁用；Params 与 URL 双向同步 |
 | Body | none、raw（JSON/Text 等）、x-www-form-urlencoded、form-data（含文件，≤10MB） |
 | 响应 | 状态码、耗时、大小、响应头、JSON 美化、原始文本 |
@@ -66,6 +67,13 @@ http://127.0.0.1:8080/api/health
 
 应返回类似：`{"status":"UP","product":"HttpIface"}`。
 
+默认会启用登录。首次启动若用户表为空，会创建管理员：
+
+- 用户名：`admin`
+- 密码：`ChangeMe_now`（登录后必须改掉）
+
+仅本机调试可在 `src/main/resources/application.properties` 设 `http-iface.auth.enabled=false`，跳过登录（**不要**用在可被他人访问的环境）。
+
 ### 2. 启动前端（开发服务器，端口 5173）
 
 ```powershell
@@ -74,21 +82,68 @@ npm install
 npm run dev
 ```
 
-浏览器打开 Vite 地址后，界面为三栏：
+浏览器打开 Vite 地址后，先登录，再进入三栏工作台：
 
-1. **最左**：Collections / History 等导航（Environments、Flows 为占位）。
+1. **最左**：Collections / History 等导航（ADMIN 另有 Users；Environments、Flows 为占位）。
 2. **中间**：集合列表（`+` 新建集合，展开查看请求）或历史。
-3. **右侧**：请求编辑 + Send + Response。
+3. **右侧**：请求编辑 + Send + Response。顶栏可改密、退出。
 
 ### 3. 发第一条请求
 
-1. 打开页面后，左侧可 **新建集合**。
-2. 顶部填写方法与 URL（默认示例：`https://httpbin.org/get`）。
-3. 在 Params / Headers / Body 标签中按需编辑。
-4. 点击 **发送**，下方查看状态码、耗时、响应体。
-5. 需要长期保存时，先选中集合，再点 **保存**。
+1. 使用 `admin` / `ChangeMe_now` 登录，并按提示修改密码。
+2. 左侧可 **新建集合**。
+3. 顶部填写方法与 URL（默认示例：`https://httpbin.org/get`）。
+4. 在 Params / Headers / Body 标签中按需编辑。
+5. 点击 **发送**，下方查看状态码、耗时、响应体。
+6. 需要长期保存时，先选中集合，再点 **保存**。
 
 左侧「历史」可恢复最近发送过的请求。
+
+---
+
+## 打包与 Linux 部署
+
+`mvn package` 会：
+
+1. 构建 Vue 页面并打进 Spring Boot JAR（`static/`）
+2. 再打出 Linux 发行包 `target/http-iface-<version>.tar.gz`
+
+```powershell
+$env:JAVA_HOME='D:\tool\jdk-21.0.3'
+$env:Path = "$env:JAVA_HOME\bin;" + $env:Path
+mvn -DskipTests package
+```
+
+不需要本机已装 Node：Maven 会在 `target/` 下下载 Node 22 再执行 `npm run build`。若只要 JAR、不要前端，可加 `-Dskip.frontend=true`。
+
+解压后的目录结构：
+
+```text
+http-iface/
+├── bin/          # start.sh、stop.sh、http-iface.sh
+├── conf/         # application.properties、logback.xml、http-iface-env.sh
+├── data/         # H2 数据库文件（运行后生成）
+├── jar/          # http-iface-<version>.jar（已含页面）
+└── logs/         # 应用日志
+```
+
+Linux 上：
+
+```bash
+tar -xzf http-iface-0.0.1-SNAPSHOT.tar.gz
+cd http-iface
+chmod +x bin/*.sh
+bin/start.sh          # 或 bin/http-iface.sh start
+# 浏览器打开 http://127.0.0.1:8080
+bin/stop.sh
+```
+
+修改端口、监听地址：编辑 `conf/application.properties` 后重启。  
+修改 JVM 内存：编辑 `conf/http-iface-env.sh` 后重启。  
+修改日志级别/滚动：编辑 `conf/logback.xml` 即可，**无需重启**（约 10 秒生效）。默认 INFO，写入 `logs/http-iface.log`，错误额外写入 `logs/http-iface-error.log`。  
+登录相关：`http-iface.auth.*`（会话 10 天、错密锁定、引导管理员）。局域网访问时把 `server.address` 改为 `0.0.0.0`，**务必保持鉴权开启**并评估防火墙风险。
+
+仅本机开发要跳过登录时，可设 `http-iface.auth.enabled=false`（不要用于对外部署）。
 
 ---
 
@@ -96,7 +151,7 @@ npm run dev
 
 ```
 +------------------------------------------------------------------+
-| HttpIface | New | 消息提示                                        |
+| HttpIface | New | 提示 … | 用户名 | 修改密码 | 退出              |
 +------+------------------+----------------------------------------+
 | Nav  | Collections      | [GET A] [POST B] [+]                   |
 | Rail | 搜索 / +         | Untitled Request              [Save]   |
@@ -104,8 +159,9 @@ npm run dev
 | Env* |  └ 请求项        | Params | Headers | Body | Auth* | ...  |
 | Hist |                  |========================================|
 | Flow*|                  | Response：状态 / 耗时 / 大小 + Body     |
+| Users|（仅 ADMIN）      |                                        |
 +------+------------------+----------------------------------------+
-* = 占位
+* = 占位；未登录时只显示登录页
 ```
 
 | 操作 | 说明 |
@@ -116,6 +172,7 @@ npm run dev
 | Send | 经后端发出真实 HTTP 请求，并写入历史 |
 | 删除集合 / 请求 | 中间列表行内「删」，内联确认（不用系统弹窗） |
 | History | 左轨切换后中间显示历史，点击可在右侧打开标签 |
+| Users | 仅 ADMIN：创建用户、禁用/启用、重置密码 |
 
 ---
 
@@ -123,8 +180,9 @@ npm run dev
 
 | 内容 | 路径 |
 |------|------|
-| H2 数据库 | Windows：`%USERPROFILE%\.http-iface\data\` |
-| 历史条数上限 | 默认 100（`application.properties` 中 `http-iface.history-limit`） |
+| H2（本地开发） | Windows：`%USERPROFILE%\.http-iface\data\` |
+| H2（Linux 发行包） | 安装目录下 `data/` |
+| 历史条数上限 | 默认 100（`http-iface.history-limit`） |
 
 后端默认 **只监听本机**（`server.address=127.0.0.1`），避免被当成开放代理。若需局域网访问，需自行修改配置并评估安全风险。
 
@@ -134,7 +192,12 @@ npm run dev
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/health` | 健康检查 |
+| GET | `/api/health` | 健康检查（白名单，无需登录） |
+| POST | `/api/auth/login` | 登录 |
+| POST | `/api/auth/logout` | 退出 |
+| GET | `/api/auth/me` | 当前用户 |
+| POST | `/api/auth/password` | 修改自己的密码 |
+| GET/POST/PATCH | `/api/users...` | 用户管理（仅 ADMIN） |
 | POST | `/api/http/send` | 发送请求（`?saveHistory=true/false`） |
 | GET/POST/PUT/DELETE | `/api/collections...` | 集合与请求 CRUD |
 | GET/DELETE | `/api/history` | 历史列表 / 清空 |

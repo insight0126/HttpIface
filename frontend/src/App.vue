@@ -1,12 +1,15 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { api, cloneRequest, emptyRequest } from './api'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { AUTH_EXPIRED, api, cloneRequest, emptyRequest } from './api'
 import NavRail from './components/NavRail.vue'
 import CollectionList from './components/CollectionList.vue'
 import HistoryList from './components/HistoryList.vue'
 import PlaceholderPanel from './components/PlaceholderPanel.vue'
 import RequestTabs from './components/RequestTabs.vue'
 import RequestWorkspace from './components/RequestWorkspace.vue'
+import LoginView from './views/LoginView.vue'
+import ChangePasswordBar from './views/ChangePasswordBar.vue'
+import UserAdmin from './views/UserAdmin.vue'
 
 let tabSeq = 1
 const nextTabId = () => `tab-${tabSeq++}`
@@ -54,11 +57,17 @@ const newCollectionName = ref('')
 const pendingDeleteCollectionId = ref(null)
 const pendingDeleteRequestId = ref(null)
 const pendingClearHistory = ref(false)
+const authReady = ref(false)
+const currentUser = ref(null)
+const showPasswordForm = ref(false)
 
 const currentTab = computed(
   () => openTabs.value.find((t) => t.id === activeTabId.value) || openTabs.value[0],
 )
 const currentRequestId = computed(() => currentTab.value?.requestId ?? null)
+const isAdmin = computed(() => currentUser.value?.role === 'ADMIN')
+const authEnabled = computed(() => currentUser.value?.authEnabled !== false)
+const mustChangePassword = computed(() => !!currentUser.value?.mustChangePassword)
 
 const notify = (text) => {
   message.value = text
@@ -436,29 +445,103 @@ watch(
 )
 
 onMounted(async () => {
+  window.addEventListener(AUTH_EXPIRED, onAuthExpired)
   try {
-    await api.health()
-    await refreshCollections()
-    await refreshHistory()
-    if (collections.value.length) {
-      await toggleExpand(collections.value[0].id)
-    }
-  } catch (e) {
-    notify(`后端未就绪：${e.message}`)
+    const me = await api.me()
+    await afterLogin(me)
+  } catch {
+    currentUser.value = null
+  } finally {
+    authReady.value = true
   }
+})
+
+onUnmounted(() => {
+  window.removeEventListener(AUTH_EXPIRED, onAuthExpired)
+})
+
+const onAuthExpired = () => {
+  currentUser.value = null
+  showPasswordForm.value = false
+}
+
+const loadWorkspace = async () => {
+  await refreshCollections()
+  await refreshHistory()
+  if (collections.value.length && !expandedIds[collections.value[0].id]) {
+    await toggleExpand(collections.value[0].id)
+  }
+}
+
+const afterLogin = async (user) => {
+  currentUser.value = user
+  showPasswordForm.value = !!user.mustChangePassword
+  if (user.mustChangePassword) return
+  try {
+    await loadWorkspace()
+  } catch (e) {
+    notify(e.message)
+  }
+}
+
+const onPasswordSaved = async (user) => {
+  currentUser.value = user
+  showPasswordForm.value = false
+  notify('密码已更新')
+  try {
+    await loadWorkspace()
+  } catch (e) {
+    notify(e.message)
+  }
+}
+
+const logout = async () => {
+  try {
+    await api.logout()
+  } catch {
+    // ignore
+  }
+  currentUser.value = null
+  showPasswordForm.value = false
+  nav.value = 'collections'
+}
+
+watch(isAdmin, (admin) => {
+  if (!admin && nav.value === 'users') nav.value = 'collections'
 })
 </script>
 
 <template>
-  <div class="app-shell">
+  <div v-if="!authReady" class="boot">加载中…</div>
+  <LoginView v-else-if="!currentUser" @logged-in="afterLogin" />
+  <div v-else class="app-shell">
     <header class="topbar">
       <strong class="brand">HttpIface</strong>
-      <button type="button" class="ghost" @click="newRequest">New</button>
+      <button v-if="!mustChangePassword" type="button" class="ghost" @click="newRequest">New</button>
       <span v-if="message" class="toast">{{ message }}</span>
+      <div class="user-area">
+        <span class="username">{{ currentUser.displayName || currentUser.username }}</span>
+        <button
+          v-if="authEnabled && !mustChangePassword"
+          type="button"
+          class="ghost"
+          @click="showPasswordForm = !showPasswordForm"
+        >
+          修改密码
+        </button>
+        <button v-if="authEnabled" type="button" class="ghost" @click="logout">退出</button>
+      </div>
     </header>
 
-    <div class="workspace">
-      <NavRail :active="nav" @change="nav = $event" />
+    <ChangePasswordBar
+      v-if="mustChangePassword || showPasswordForm"
+      :forced="mustChangePassword"
+      @saved="onPasswordSaved"
+      @cancel="showPasswordForm = false"
+    />
+
+    <div v-if="!mustChangePassword" class="workspace">
+      <NavRail :active="nav" :is-admin="isAdmin && authEnabled" @change="nav = $event" />
 
       <CollectionList
         v-if="nav === 'collections'"
@@ -495,6 +578,11 @@ onMounted(async () => {
         @cancel-clear="pendingClearHistory = false"
         @confirm-clear="clearHistory"
         @restore="restoreHistory"
+      />
+
+      <UserAdmin
+        v-else-if="nav === 'users'"
+        :current-user-id="currentUser.id"
       />
 
       <aside v-else class="list-panel">
@@ -539,6 +627,14 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.boot {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #777;
+}
+
 .app-shell {
   height: 100vh;
   display: flex;
@@ -570,9 +666,20 @@ onMounted(async () => {
 }
 
 .toast {
-  margin-left: auto;
   color: #b45309;
   font-size: 0.85rem;
+}
+
+.user-area {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.username {
+  font-size: 0.85rem;
+  color: #555;
 }
 
 .workspace {

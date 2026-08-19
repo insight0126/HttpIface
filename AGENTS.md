@@ -11,14 +11,16 @@
 | File | Description |
 |------|-------------|
 | `README.md` | 使用说明与快速开始 |
-| `pom.xml` | Maven，Java 21，Spring Boot 4.1.0；Web / JPA / H2 / HttpClient 5 |
+| `pom.xml` | Maven，Java 21，Spring Boot 4.1.0；Web / Security / JPA / H2 / HttpClient 5 |
 | `src/main/java/com/http/iface/HttpIfaceApplication.java` | Spring Boot 启动类 |
 | `src/main/resources/application.properties` | 应用名、端口、H2 文件库路径 |
 | `frontend/` | Vue 3 + Vite 前端 |
+| `assembly/` | Linux `tar.gz` 发行包（bin/conf/data/jar/logs） |
 | `doc/需求分析.md` | 功能/非功能需求 |
 | `doc/开发计划与进度.md` | 分阶段计划 + 实施进度 |
 | `doc/验收标准.md` | 验收清单 |
 | `doc/页面设计.md` | 三栏 UI 设计（对齐用户截图） |
+| `doc/登录设计.md` | 服务端登录与访问控制设计 |
 | `doc/待确认事项.md` | 待补充需求（含已确认记录） |
 
 ## Subdirectories
@@ -28,6 +30,7 @@
 | `doc/` | 产品与工程文档（见 `doc/AGENTS.md`） |
 | `src/` | 后端源码与测试（见 `src/AGENTS.md`） |
 | `frontend/` | Vue 前端（见 `frontend/AGENTS.md`） |
+| `assembly/` | Linux 发行包（见 `assembly/AGENTS.md`） |
 
 ## For AI Agents
 
@@ -66,7 +69,7 @@
 
 ### External
 
-- Java 21、Spring Boot 4.1.0（web、data-jpa）
+- Java 21、Spring Boot 4.1.0（web、data-jpa、security）
 - H2、Apache HttpClient 5、JUnit 5
 - Vue 3 + Vite（`frontend/`）
 

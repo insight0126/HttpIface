@@ -1,10 +1,22 @@
+export const AUTH_EXPIRED = 'httpiface-auth-expired'
+
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 async function request(path, options = {}) {
+  const { skipAuthRedirect = false, headers, ...rest } = options
   const res = await fetch(path, {
+    credentials: 'include',
+    ...rest,
     headers: {
       'Content-Type': 'application/json',
-      ...(options.headers || {}),
+      ...headers,
     },
-    ...options,
   })
   if (!res.ok) {
     let message = `HTTP ${res.status}`
@@ -14,14 +26,41 @@ async function request(path, options = {}) {
     } catch {
       // ignore
     }
-    throw new Error(message)
+    if (res.status === 401 && !skipAuthRedirect) {
+      window.dispatchEvent(new Event(AUTH_EXPIRED))
+    }
+    throw new ApiError(message, res.status)
   }
   if (res.status === 204) return null
   return res.json()
 }
 
 export const api = {
-  health: () => request('/api/health'),
+  health: () => request('/api/health', { skipAuthRedirect: true }),
+  me: () => request('/api/auth/me', { skipAuthRedirect: true }),
+  login: (username, password) =>
+    request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+      skipAuthRedirect: true,
+    }),
+  logout: () => request('/api/auth/logout', { method: 'POST', skipAuthRedirect: true }),
+  changePassword: (oldPassword, newPassword) =>
+    request('/api/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ oldPassword, newPassword }),
+    }),
+  listUsers: () => request('/api/users'),
+  createUser: (payload) =>
+    request('/api/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  patchUser: (id, payload) =>
+    request(`/api/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   send: (payload, saveHistory = true) =>
     request(`/api/http/send?saveHistory=${saveHistory}`, {
       method: 'POST',
