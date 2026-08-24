@@ -8,6 +8,8 @@ public interface RequestItemRepository extends JpaRepository<RequestItemEntity, 
 
 	List<RequestItemEntity> findByCollectionIdOrderBySortOrderAscIdAsc(Long collectionId);
 
+	List<RequestItemEntity> findByFolderIdOrderBySortOrderAscIdAsc(Long folderId);
+
 	void deleteByCollectionId(Long collectionId);
 
 	long countByCollectionId(Long collectionId);

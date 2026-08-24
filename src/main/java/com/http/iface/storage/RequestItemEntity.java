@@ -23,6 +23,9 @@ public class RequestItemEntity {
 	@Column(nullable = false)
 	private Long collectionId;
 
+	/** 所属文件夹；null 表示集合根下 */
+	private Long folderId;
+
 	@Column(nullable = false, length = 200)
 	private String name;
 
@@ -71,6 +74,14 @@ public class RequestItemEntity {
 
 	public void setCollectionId(Long collectionId) {
 		this.collectionId = collectionId;
+	}
+
+	public Long getFolderId() {
+		return folderId;
+	}
+
+	public void setFolderId(Long folderId) {
+		this.folderId = folderId;
 	}
 
 	public String getName() {

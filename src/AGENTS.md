@@ -21,6 +21,7 @@ Spring Boot 后端源码与测试。包根：`com.http.iface`。
 | `main/java/com/http/iface/domain/` | 请求/响应等领域模型 |
 | `main/java/com/http/iface/http/` | `HttpClientService` + Apache 实现 |
 | `main/java/com/http/iface/storage/` | JPA 实体与仓库 |
+| `main/java/com/http/iface/importexport/` | Postman / IDEA .http 导入导出 |
 | `main/java/com/http/iface/service/` | 集合、发送、历史业务 |
 | `main/java/com/http/iface/web/` | REST 控制器与 DTO |
 | `main/java/com/http/iface/util/` | QueryUrlSync、JsonFormatter |

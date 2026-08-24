@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import KeyValueEditor from './KeyValueEditor.vue'
 
 const props = defineProps({
@@ -32,6 +32,8 @@ const tabs = [
   { id: 'settings', label: 'Settings', ready: false },
 ]
 
+const bodyFormatHint = ref('')
+
 const patchRequest = (partial) => {
   emit('update:request', { ...props.request, ...partial })
 }
@@ -41,6 +43,35 @@ const patchBody = (partial) => {
     ...props.request,
     body: { ...props.request.body, ...partial },
   })
+}
+
+const onRawKeydown = (event) => {
+  if (event.key !== 'Tab') return
+  event.preventDefault()
+  const el = event.target
+  const start = el.selectionStart
+  const end = el.selectionEnd
+  const value = props.request.body.raw || ''
+  const indent = '  '
+  patchBody({ raw: value.slice(0, start) + indent + value.slice(end) })
+  nextTick(() => {
+    el.selectionStart = el.selectionEnd = start + indent.length
+  })
+}
+
+const formatRawBody = () => {
+  bodyFormatHint.value = ''
+  const raw = props.request.body.raw || ''
+  if (!raw.trim()) return
+  if (props.request.body.rawLanguage !== 'json') {
+    bodyFormatHint.value = '当前仅支持 JSON Beautify'
+    return
+  }
+  try {
+    patchBody({ raw: JSON.stringify(JSON.parse(raw), null, 2) })
+  } catch {
+    bodyFormatHint.value = 'JSON 格式无效，无法 Beautify'
+  }
 }
 
 const statusClass = computed(() => {
@@ -122,20 +153,33 @@ const headerCount = computed(
           <label><input :checked="request.body.type === 'FORM_DATA'" type="radio" @change="patchBody({ type: 'FORM_DATA' })" /> form-data</label>
         </div>
         <div v-if="request.body.type === 'RAW'" class="raw">
-          <select
-            :value="request.body.rawLanguage"
-            @change="patchBody({ rawLanguage: $event.target.value })"
-          >
-            <option value="json">JSON</option>
-            <option value="text">Text</option>
-            <option value="xml">XML</option>
-            <option value="html">HTML</option>
-            <option value="javascript">JavaScript</option>
-          </select>
+          <div class="raw-toolbar">
+            <select
+              :value="request.body.rawLanguage"
+              @change="patchBody({ rawLanguage: $event.target.value }); bodyFormatHint = ''"
+            >
+              <option value="json">JSON</option>
+              <option value="text">Text</option>
+              <option value="xml">XML</option>
+              <option value="html">HTML</option>
+              <option value="javascript">JavaScript</option>
+            </select>
+            <button
+              type="button"
+              class="beautify-btn"
+              :disabled="request.body.rawLanguage !== 'json'"
+              @click="formatRawBody"
+            >
+              Beautify
+            </button>
+            <span v-if="bodyFormatHint" class="format-hint">{{ bodyFormatHint }}</span>
+          </div>
           <textarea
             :value="request.body.raw"
             rows="12"
-            @input="patchBody({ raw: $event.target.value })"
+            spellcheck="false"
+            @keydown="onRawKeydown"
+            @input="patchBody({ raw: $event.target.value }); bodyFormatHint = ''"
           />
         </div>
         <KeyValueEditor
@@ -235,7 +279,8 @@ const headerCount = computed(
 .method,
 .url,
 .raw select,
-.raw textarea {
+.raw textarea,
+.beautify-btn {
   border: 1px solid #ddd;
   border-radius: 4px;
   padding: 0.55rem 0.65rem;
@@ -318,9 +363,36 @@ const headerCount = computed(
   gap: 0.5rem;
 }
 
+.raw-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.beautify-btn {
+  background: #fff;
+  cursor: pointer;
+  padding: 0.4rem 0.75rem;
+}
+
+.beautify-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.format-hint {
+  color: #b91c1c;
+  font-size: 0.85rem;
+}
+
 .raw textarea {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   min-height: 180px;
+  tab-size: 2;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow: auto;
 }
 
 .soon,
@@ -384,17 +456,31 @@ const headerCount = computed(
   display: grid;
   grid-template-columns: 1fr 1.4fr;
   gap: 0.75rem;
+  overflow: hidden;
+}
+
+.resp-grid > div {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .resp-grid h4 {
+  flex: none;
   margin: 0 0 0.35rem;
   font-size: 0.85rem;
 }
 
-pre {
+.resp-grid pre {
+  flex: 1;
+  min-height: 0;
   margin: 0;
-  max-height: 100%;
   overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   background: #f8f8f8;
   border: 1px solid #eee;
   border-radius: 6px;

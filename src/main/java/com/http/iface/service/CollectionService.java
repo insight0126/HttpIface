@@ -1,6 +1,8 @@
 package com.http.iface.service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,6 +12,8 @@ import tools.jackson.databind.ObjectMapper;
 import com.http.iface.domain.HttpRequestModel;
 import com.http.iface.storage.CollectionEntity;
 import com.http.iface.storage.CollectionRepository;
+import com.http.iface.storage.FolderEntity;
+import com.http.iface.storage.FolderRepository;
 import com.http.iface.storage.RequestItemEntity;
 import com.http.iface.storage.RequestItemRepository;
 import com.http.iface.web.dto.RequestDto;
@@ -18,14 +22,17 @@ import com.http.iface.web.dto.RequestDto;
 public class CollectionService {
 
 	private final CollectionRepository collectionRepository;
+	private final FolderRepository folderRepository;
 	private final RequestItemRepository requestItemRepository;
 	private final ObjectMapper objectMapper;
 
 	public CollectionService(
 			CollectionRepository collectionRepository,
+			FolderRepository folderRepository,
 			RequestItemRepository requestItemRepository,
 			ObjectMapper objectMapper) {
 		this.collectionRepository = collectionRepository;
+		this.folderRepository = folderRepository;
 		this.requestItemRepository = requestItemRepository;
 		this.objectMapper = objectMapper;
 	}
@@ -59,7 +66,46 @@ public class CollectionService {
 	public void deleteCollection(Long id) {
 		requireCollection(id);
 		requestItemRepository.deleteByCollectionId(id);
+		folderRepository.deleteByCollectionId(id);
 		collectionRepository.deleteById(id);
+	}
+
+	@Transactional(readOnly = true)
+	public List<FolderEntity> listFolders(Long collectionId) {
+		requireCollection(collectionId);
+		return folderRepository.findByCollectionIdOrderBySortOrderAscIdAsc(collectionId);
+	}
+
+	@Transactional
+	public FolderEntity createFolder(Long collectionId, String name) {
+		requireCollection(collectionId);
+		FolderEntity entity = new FolderEntity();
+		entity.setCollectionId(collectionId);
+		entity.setName(requireName(name));
+		entity.setSortOrder((int) folderRepository.countByCollectionId(collectionId));
+		return folderRepository.save(entity);
+	}
+
+	@Transactional
+	public FolderEntity renameFolder(Long folderId, String name) {
+		FolderEntity entity = requireFolder(folderId);
+		entity.setName(requireName(name));
+		return folderRepository.save(entity);
+	}
+
+	@Transactional
+	public void deleteFolder(Long folderId) {
+		FolderEntity entity = requireFolder(folderId);
+		for (RequestItemEntity request : requestItemRepository.findByFolderIdOrderBySortOrderAscIdAsc(folderId)) {
+			request.setFolderId(null);
+			requestItemRepository.save(request);
+		}
+		folderRepository.delete(entity);
+	}
+
+	@Transactional(readOnly = true)
+	public FolderEntity getFolder(Long folderId) {
+		return requireFolder(folderId);
 	}
 
 	@Transactional(readOnly = true)
@@ -75,8 +121,9 @@ public class CollectionService {
 	}
 
 	@Transactional
-	public RequestItemEntity saveRequest(Long collectionId, Long requestId, RequestDto dto) {
+	public RequestItemEntity saveRequest(Long collectionId, Long requestId, RequestDto dto, Long folderId) {
 		requireCollection(collectionId);
+		Long resolvedFolderId = resolveFolderId(collectionId, folderId);
 		HttpRequestModel model = dto.toModel();
 		RequestItemEntity entity;
 		if (requestId == null) {
@@ -86,8 +133,11 @@ public class CollectionService {
 		}
 		else {
 			entity = getRequest(requestId);
-			if (!entity.getCollectionId().equals(collectionId)) {
-				throw new IllegalArgumentException("请求不属于该集合");
+			Long previousCollectionId = entity.getCollectionId();
+			if (!previousCollectionId.equals(collectionId)) {
+				// 允许拖拽跨集合移动
+				entity.setCollectionId(collectionId);
+				entity.setSortOrder((int) requestItemRepository.countByCollectionId(collectionId));
 			}
 		}
 		String displayName = dto.getName() == null || dto.getName().isBlank()
@@ -96,6 +146,7 @@ public class CollectionService {
 		entity.setName(displayName);
 		entity.setMethod(model.method().name());
 		entity.setUrl(model.url());
+		entity.setFolderId(resolvedFolderId);
 		entity.setRequestJson(writeJson(RequestDto.fromModel(model)));
 		return requestItemRepository.save(entity);
 	}
@@ -115,9 +166,51 @@ public class CollectionService {
 		}
 	}
 
+	public Map<String, Object> requestSummary(RequestItemEntity entity) {
+		Map<String, Object> map = new HashMap<>();
+		map.put("id", entity.getId());
+		map.put("collectionId", entity.getCollectionId());
+		map.put("folderId", entity.getFolderId());
+		map.put("name", entity.getName());
+		map.put("method", entity.getMethod());
+		map.put("url", entity.getUrl());
+		map.put("sortOrder", entity.getSortOrder());
+		return map;
+	}
+
+	public Map<String, Object> folderSummary(FolderEntity entity) {
+		Map<String, Object> map = new HashMap<>();
+		map.put("id", entity.getId());
+		map.put("collectionId", entity.getCollectionId());
+		map.put("name", entity.getName());
+		map.put("sortOrder", entity.getSortOrder());
+		return map;
+	}
+
+	private Long resolveFolderId(Long collectionId, Long folderId) {
+		if (folderId == null) {
+			return null;
+		}
+		FolderEntity folder = requireFolder(folderId);
+		if (!folder.getCollectionId().equals(collectionId)) {
+			throw new IllegalArgumentException("文件夹不属于该集合");
+		}
+		return folderId;
+	}
+
+	@Transactional(readOnly = true)
+	public CollectionEntity getCollection(Long id) {
+		return requireCollection(id);
+	}
+
 	private CollectionEntity requireCollection(Long id) {
 		return collectionRepository.findById(id)
 				.orElseThrow(() -> new NotFoundException("集合不存在: " + id));
+	}
+
+	private FolderEntity requireFolder(Long id) {
+		return folderRepository.findById(id)
+				.orElseThrow(() -> new NotFoundException("文件夹不存在: " + id));
 	}
 
 	private static String requireName(String name) {
